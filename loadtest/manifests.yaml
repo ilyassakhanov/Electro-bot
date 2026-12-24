@@ -1,0 +1,113 @@
+# Load test namespace: mock Telegram/PRE, dummy credentials and a session driver.
+# run.sh creates the mock-code and bot-code ConfigMaps used here.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: loadtest
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: my-app-credentials
+  namespace: loadtest
+type: Opaque
+# Dummies. The app strips the last character of each value, so keep the newlines.
+stringData:
+  login: "loadtest\n"
+  password: "loadtest\n"
+  apikey: "123456:loadtest-dummy\n"
+  users: "loadtester\n"
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: my-app-config
+  namespace: loadtest
+data:
+  botname: "@loadtest_bot"
+  users: "loadtester"
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mock
+  namespace: loadtest
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: mock
+  template:
+    metadata:
+      labels:
+        app: mock
+    spec:
+      containers:
+      - name: mock
+        image: python:3.9-slim
+        command: ["python", "/mock/mock.py"]
+        ports:
+        - containerPort: 8080
+        readinessProbe:
+          tcpSocket:
+            port: 8080
+          periodSeconds: 2
+        resources:
+          requests:
+            cpu: "50m"
+            memory: "32Mi"
+          limits:
+            memory: "256Mi"
+        volumeMounts:
+        - name: code
+          mountPath: /mock
+      volumes:
+      - name: code
+        configMap:
+          name: mock-code
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: mock
+  namespace: loadtest
+spec:
+  selector:
+    app: mock
+  ports:
+  - port: 8080
+    targetPort: 8080
+---
+# The bot image with its own /app untouched (compared with git by run.sh).
+# Runs the parallel Selenium sessions, outside the bot's resource limits.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: session-driver
+  namespace: loadtest
+spec:
+  containers:
+  - name: driver
+    image: ilyassakhanov/my-app:latest
+    imagePullPolicy: Always
+    command: ["sleep", "infinity"]
+    env:
+    - name: PRE_URL
+      value: http://mock:8080/pre/login
+    - name: PYTHONPATH
+      value: /code
+    - name: PYTHONDONTWRITEBYTECODE
+      value: "1"
+    volumeMounts:
+    - name: creds
+      mountPath: /creds
+      readOnly: true
+    - name: code
+      mountPath: /code
+  volumes:
+  - name: creds
+    secret:
+      secretName: my-app-credentials
+  - name: code
+    configMap:
+      name: bot-code
