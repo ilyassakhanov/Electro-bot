@@ -3,3 +3,8 @@ credentials.json
 chromedriver
 config.json
 __pycache__
+.terraform
+.terraform.lock.hcl
+# real config with user names; charts/my-app/templates/config.yaml is tracked
+/random-stuff/k8s/config.yaml
+/containers/k8s/config.yaml

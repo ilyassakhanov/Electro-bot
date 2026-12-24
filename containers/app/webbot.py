@@ -1,3 +1,4 @@
+import os
 import re
 import time
 import json
@@ -10,6 +11,8 @@ from selenium.webdriver.support import expected_conditions as EC
 from selenium.webdriver import FirefoxOptions
 # from selenium.webdriver import ChromeOptions
 from bs4 import BeautifulSoup
+
+PRE_URL = 'https://www.pre.cz/cs/moje-pre/neprihlaseny-uzivatel/prihlaseni-uzivatele/'
 
 
 def get_timepage(driver, creds):
@@ -97,8 +100,7 @@ def fetch_data():
     options.add_argument("--headless")  # Run Chrome in headless mode
     driver = webdriver.Remote(
         command_executor='http://selenium:4444/wd/hub', options=options)
-    driver.get(
-        'https://www.pre.cz/cs/moje-pre/neprihlaseny-uzivatel/prihlaseni-uzivatele/')
+    driver.get(os.environ.get('PRE_URL') or PRE_URL)
     time.sleep(3)
 
     timepage = get_timepage(driver, creds)

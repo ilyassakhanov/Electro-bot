@@ -1,0 +1,24 @@
+# Strategic merge patch for the chart's bot Deployment: the repo's code and the mock URLs.
+spec:
+  template:
+    spec:
+      containers:
+      - name: electro
+        env:
+        - name: TELEGRAM_BASE_URL
+          value: http://mock:8080/bot
+        - name: PRE_URL
+          value: http://mock:8080/pre/login
+        - name: PYTHONUNBUFFERED
+          value: "1"
+        volumeMounts:
+        - name: code
+          mountPath: /app/telega.py
+          subPath: telega.py
+        - name: code
+          mountPath: /app/webbot.py
+          subPath: webbot.py
+      volumes:
+      - name: code
+        configMap:
+          name: bot-code

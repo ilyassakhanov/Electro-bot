@@ -1,5 +1,6 @@
 import json
 import logging
+import os
 from datetime import date
 import webbot
 
@@ -103,7 +104,12 @@ async def error(update: Update, context: ContextTypes. DEFAULT_TYPE):
 
 if __name__ == "__main__":
     print("Starting...")
-    app = Application.builder().token(apikey).build()
+    builder = Application.builder().token(apikey)
+    # The token is appended to this URL, e.g. http://host:port/bot
+    base_url = os.environ.get('TELEGRAM_BASE_URL')
+    if base_url:
+        builder = builder.base_url(base_url)
+    app = builder.build()
 
     # Commands
     app.add_handler(CommandHandler('start', start_command))
