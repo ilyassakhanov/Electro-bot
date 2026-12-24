@@ -10,8 +10,11 @@ set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 REPO=$(dirname "$HERE")
 NS=loadtest
-BOT=deploy/electro-my-app
-SELENIUM=deploy/electro-my-app-selenium
+# The chart names resources after the release and labels them accordingly
+BOT=deploy/my-app-electro
+SELENIUM=deploy/my-app-electro-selenium
+BOT_LABEL=app.kubernetes.io/name=electro
+SELENIUM_LABEL=app.kubernetes.io/name=my-app-electro-selenium
 
 die() { echo "run.sh: $*" >&2; exit 1; }
 usage() { die "usage: KUBECONFIG=<file> run.sh --context <name> (<results-dir> | cleanup)"; }
@@ -104,9 +107,10 @@ configmap() { # name --from-file...
     kn 60 create configmap "$name" "$@" --dry-run=client -o yaml | kn 60 apply -f -
 }
 
-render() { # template file; --show-only so that no secret is ever rendered
+# --show-only so that the chart's Secret is never rendered: the dummy one is in manifests.yaml
+render() { # template file
     t 60 helm template my-app "$REPO/charts/my-app" --namespace "$NS" \
-        --set "namespace=$NS" --show-only "templates/$1"
+        --set config.botname=loadtest_bot --show-only "templates/$1"
 }
 
 rollout() { kn 620 rollout status "$1" --timeout=600s; }
@@ -152,12 +156,14 @@ restart_bot() {
 
 # Restart count and cgroup counters of the bot and Selenium
 snapshot() { # path-prefix
-    local pair name target
-    for pair in "electro=$BOT" "selenium=$SELENIUM"; do
+    local pair name target label
+    for pair in "electro=$BOT_LABEL=$BOT" "selenium=$SELENIUM_LABEL=$SELENIUM"; do
         name=${pair%%=*}
-        target=${pair#*=}
+        target=${pair##*=}
+        label=${pair#*=}
+        label=${label%=*}
         {
-            kn 30 get pods -l "app=$name" -o 'jsonpath={range .items[*]}{"podinfo "}{.metadata.name}{" "}{.status.containerStatuses[0].restartCount}{" "}{.status.containerStatuses[0].lastState.terminated.reason}{"\n"}{end}'
+            kn 30 get pods -l "$label" -o 'jsonpath={range .items[*]}{"podinfo "}{.metadata.name}{" "}{.status.containerStatuses[0].restartCount}{" "}{.status.containerStatuses[0].lastState.terminated.reason}{"\n"}{end}'
             # shellcheck disable=SC2016 # expanded in the container
             kn 30 exec "$target" -- sh -c 'echo "pod $(hostname)"; cd /sys/fs/cgroup && grep . memory.current memory.peak memory.events cpu.stat'
         } >"$1.$name" 2>&1 || true
@@ -228,13 +234,21 @@ sessions() { # parallel
 }
 
 log "preparing namespace $NS"
+# the session driver runs the image the chart gives the bot
+render my-app.yaml >"$tmp/bot.yaml"
+image=$(sed -n 's/^ *image: "\{0,1\}\(ilyassakhanov\/[^"]*\)"\{0,1\}$/\1/p' "$tmp/bot.yaml")
+[ -n "$image" ] || die "cannot find the bot image in the rendered chart"
+sed "s|BOT_IMAGE|$image|" "$HERE/manifests.yaml" >"$tmp/manifests.yaml"
+render config.yaml >"$tmp/config.yaml"
+
 k 60 create namespace "$NS" --dry-run=client -o yaml | k 60 apply -f -
 configmap mock-code --from-file="$HERE/mock.py"
 configmap bot-code --from-file="$REPO/containers/app/telega.py" \
     --from-file="$REPO/containers/app/webbot.py" --from-file="$HERE/sessions.py"
 kn 150 delete pod session-driver --ignore-not-found --wait=true --timeout=120s
 deployed=yes
-k 60 apply -f "$HERE/manifests.yaml"
+k 60 apply -f "$tmp/manifests.yaml"
+kn 60 apply -f "$tmp/config.yaml"
 kn 620 wait --for=condition=Ready pod/session-driver --timeout=600s
 
 log "comparing the image's code with git HEAD"
@@ -255,7 +269,6 @@ fi
 log "deploying the bot and Selenium from the chart"
 render app-storage.yaml >"$tmp/storage.yaml"
 render selenium.yml >"$tmp/selenium.yaml"
-render my-app.yaml >"$tmp/bot.yaml"
 kn 60 apply -f "$tmp/storage.yaml"
 kn 60 apply -f "$tmp/selenium.yaml"
 k 60 patch --local -f "$tmp/bot.yaml" \

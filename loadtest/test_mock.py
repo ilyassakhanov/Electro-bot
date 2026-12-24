@@ -1,3 +1,4 @@
+import io
 import json
 import os
 import sys
@@ -157,6 +158,17 @@ class MockTest(unittest.TestCase):
         # HEAD reads index 7, origin/main reads index 8
         self.assertGreaterEqual(len(webbot.find_intervals(soup)), 9)
         self.assertIsNotNone(soup.find(id='component-hdo-dnes'))
+
+    def test_parallel_sessions_scrape_without_touching_the_cache(self):
+        import sessions
+        import webbot
+        with mock.patch.object(webbot, 'fetch_data') as fetch, \
+                mock.patch.object(webbot, 'cache_file'), \
+                mock.patch.object(sys, 'argv', ['sessions.py', '2']), \
+                mock.patch('sys.stdout', io.StringIO()) as out:
+            sessions.main()
+        self.assertEqual(fetch.call_count, 2)
+        self.assertEqual(json.loads(out.getvalue())['ok'], 2)
 
     def test_login_page_has_the_fields(self):
         with urlopen(self.url + '/pre/login', timeout=10) as r:

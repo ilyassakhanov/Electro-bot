@@ -41,7 +41,8 @@ class BotAgainstMockTest(unittest.TestCase):
         today = date.today().strftime('%d.%m')
         files = {
             'creds/apikey': '123:dummy\n', 'creds/login': 'u\n', 'creds/password': 'p\n',
-            'config/botname': '@loadtest_bot', 'config/users': mockserver.USERNAME,
+            'creds/users': 'someone,' + mockserver.USERNAME + '\n',
+            'config/botname': 'loadtest_bot',
             'app/data/times.json': json.dumps({today: ['01:00 - 01:45', '03:00 - 03:45']}),
         }
         for name, content in files.items():

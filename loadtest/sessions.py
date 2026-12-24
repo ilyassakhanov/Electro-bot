@@ -1,4 +1,4 @@
-"""Run N PRE scrapes in parallel, bypassing the bot and its cache.
+"""Run N PRE scrapes in parallel, bypassing the bot and without writing its cache.
 
 Runs in the session-driver pod: python /code/sessions.py N
 """
@@ -13,7 +13,7 @@ import webbot
 def scrape(results):
     start = time.monotonic()
     try:
-        webbot.main()
+        webbot.fetch_data()
         error = None
     except Exception as e:
         error = '{}: {}'.format(type(e).__name__, e)[:500]
@@ -22,7 +22,6 @@ def scrape(results):
 
 def main():
     parallel = int(sys.argv[1])
-    webbot.read_file = lambda: {}
     webbot.cache_file = lambda response: None
     results = []
     threads = [threading.Thread(target=scrape, args=(results,)) for _ in range(parallel)]

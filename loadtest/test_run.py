@@ -3,6 +3,7 @@
 Needs helm and kubectl on PATH (both are used offline only).
 """
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -204,7 +205,7 @@ class RunScriptTest(unittest.TestCase):
 
     def test_what_is_applied(self):
         self.assertEqual(self.run_all().returncode, 0)
-        bot = self.document('Deployment', 'electro-my-app')
+        bot = self.document('Deployment', 'my-app-electro')
         driver = self.document('Pod', 'session-driver')
         for text, url in ((bot, 'TELEGRAM_BASE_URL\n +value: http://mock:8080/bot\n'),
                           (bot, 'PRE_URL\n +value: http://mock:8080/pre/login\n'),
@@ -212,6 +213,16 @@ class RunScriptTest(unittest.TestCase):
             self.assertRegex(text, url)
         self.assertIn('namespace: loadtest', bot)
         self.assertIn('namespace: loadtest', driver)
+        # the same image as the chart's bot, not whatever latest is
+        image = re.search(r'image: "?(ilyassakhanov/my-app:[0-9]+)"?\n', bot).group(1)
+        self.assertRegex(driver, 'image: "?' + image + '"?\\n')
+        self.document('Deployment', 'my-app-electro-selenium')
+        self.assertIn('botname: loadtest_bot', self.document('ConfigMap', 'my-app-config'))
+        # only the dummy Secret: nothing from the chart's credentials templates
+        self.assertEqual(len([d for d in self.applied() if 'kind: Secret\n' in d]), 1)
+        self.assertFalse([d for d in self.applied() if '<path:' in d])
+        for label in ('electro', 'my-app-electro-selenium'):
+            self.index('get pods -l app.kubernetes.io/name=' + label + ' ')
         secret = self.document('Secret', 'my-app-credentials')
         self.assertIn('namespace: loadtest', secret)
         self.assertIn('apikey: "123456:loadtest-dummy\\n"', secret)
@@ -228,17 +239,17 @@ class RunScriptTest(unittest.TestCase):
                 result = self.run_all(STUB_DROP_ENV=name)
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIn('refusing', result.stderr)
-                self.assertFalse([d for d in self.applied() if 'name: electro-my-app\n' in d])
+                self.assertFalse([d for d in self.applied() if 'name: my-app-electro\n' in d])
 
     def test_timed_out_scenario(self):
         result = self.run_all(STUB_TIMEOUT_ON_DRIVE='3', STUB_PREVIOUS='1')  # cached-5
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         failed = self.index('--n 75 ')
-        logs = self.index('logs deploy/electro-my-app ', failed)
-        previous = self.index('logs deploy/electro-my-app --previous', failed)
+        logs = self.index('logs deploy/my-app-electro ', failed)
+        previous = self.index('logs deploy/my-app-electro --previous', failed)
         reset = self.index('mock.py reset', failed)
-        bot = self.index('rollout restart deploy/electro-my-app\n', failed)
-        selenium = self.index('rollout restart deploy/electro-my-app-selenium', failed)
+        bot = self.index('rollout restart deploy/my-app-electro\n', failed)
+        selenium = self.index('rollout restart deploy/my-app-electro-selenium', failed)
         self.assertLess(max(logs, previous), reset)
         self.assertLess(reset, bot)
         # the old bot could otherwise open a session on the new Selenium
@@ -265,8 +276,8 @@ class RunScriptTest(unittest.TestCase):
         result = self.run_all(STUB_FAIL_SESSIONS='2')
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         failed = self.index('sessions.py 2')
-        restart = self.index('rollout restart deploy/electro-my-app-selenium', failed)
-        self.assertLess(self.index('logs deploy/electro-my-app-selenium', failed), restart)
+        restart = self.index('rollout restart deploy/my-app-electro-selenium', failed)
+        self.assertLess(self.index('logs deploy/my-app-electro-selenium', failed), restart)
         self.assertLess(restart, self.index('sessions.py 4'))
 
     def test_failed_rollout_is_not_ignored(self):

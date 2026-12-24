@@ -49,14 +49,13 @@ class PreUrlTest(unittest.TestCase):
     def visited_url(self, env):
         with mock.patch.dict(os.environ, env, clear=True), \
                 mock.patch.object(webbot, 'get_creds', return_value={}), \
-                mock.patch.object(webbot, 'read_file', return_value={}), \
                 mock.patch.object(webbot, 'cache_file'), \
                 mock.patch.object(webbot, 'get_timepage'), \
                 mock.patch.object(webbot, 'find_dates', return_value=['a', 'b']), \
-                mock.patch.object(webbot, 'find_intervals', return_value=list('01234567')), \
+                mock.patch.object(webbot, 'find_intervals', return_value=list('012345678')), \
                 mock.patch.object(webbot.time, 'sleep'), \
                 mock.patch.object(webbot.webdriver, 'Remote') as remote:
-            webbot.main()
+            webbot.fetch_data()
         return remote.return_value.get.call_args[0][0]
 
     def test_unset_uses_pre(self):
@@ -74,6 +73,7 @@ class ChartTest(unittest.TestCase):
         rendered = subprocess.check_output(
             ['helm', 'template', 'my-app', CHART,
              '--show-only', 'templates/my-app.yaml'], text=True, timeout=60)
+        self.assertEqual(rendered.count('strategy:'), 1)
         self.assertIn('  strategy:\n    type: Recreate\n', rendered)
 
 
