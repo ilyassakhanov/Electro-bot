@@ -1,5 +1,7 @@
 # Load test results, 2026-12-24
 
+These numbers were measured on the code and chart from before `main` was merged, and the load test has not been rerun since.
+
 **Setup:** temporary EKS cluster (Kubernetes 1.36, 2 x `m7i-flex.large`), chart resource limits, one bot and one Selenium pod. Telegram and PRE were mocks, so real PRE response times and Telegram rate limits are not included. The bot ran this branch's code, not the published image.
 
 All 1,194 messages were answered. No error replies, restarts or out-of-memory kills.
